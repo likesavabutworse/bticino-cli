@@ -301,6 +301,9 @@ func TestEndToEnd(t *testing.T) {
 	g := newFakeGateway(t)
 	host, port := g.address()
 	t.Chdir(t.TempDir())
+	// Keep the test away from the real user config.
+	t.Setenv("HOME", t.TempDir())
+	t.Setenv(configEnv, "")
 
 	if _, err := runCLI(t, "999-99-999\n", "pair", "--host", host, "--port", port); err == nil {
 		t.Fatal("pairing with a wrong setup code succeeded")

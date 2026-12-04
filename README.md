@@ -2,6 +2,18 @@
 
 Command-line control of the lights and blinds behind a BTicino/Legrand smart home gateway, over the local network, using HomeKit Accessory Protocol (HAP).
 
+## Install
+
+Download the archive for your system from the repository's releases page, then:
+
+```sh
+tar -xzf bticino-cli_VERSION_darwin_arm64.tar.gz    # amd64 for Intel Macs
+xattr -d com.apple.quarantine bticino-cli            # macOS, if downloaded in a browser
+mv bticino-cli /usr/local/bin/
+```
+
+The macOS binaries are not notarized, which is why the quarantine flag has to be removed. `checksums.txt` in each release covers every archive.
+
 ## Build
 
 ```sh
@@ -9,7 +21,7 @@ go build ./cmd/bticino-cli
 go test ./...
 ```
 
-Run it from the project directory: the default file paths are relative.
+The examples below run `./bticino-cli`. The default pairing file path, `.local/hap-pairing.json`, is relative to the current directory; use `--pairing-file` from elsewhere.
 
 ## Setup
 
@@ -39,7 +51,7 @@ The address and port are stored in the pairing file (`AccessoryIP`, `AccessoryPo
 ./bticino-cli sync
 ```
 
-This writes `config/devices.yaml`. The gateway only reports generic names such as `Switch 8`, so edit `key`, `room` and `name` to taste:
+This writes `~/.config/bticino-cli/devices.yaml`. The gateway only reports generic names such as `Switch 8`, so edit `key`, `room` and `name` to taste:
 
 ```yaml
 devices:
@@ -81,11 +93,20 @@ Leave `aid`, `iid` and `kind` as written. Running `sync` again adds new devices 
 |---|---|
 | `--pairing-file` | `.local/hap-pairing.json` |
 | `--alias` | `legrand-gateway` |
-| `--config` | `config/devices.yaml` (`list`, `light`, `blind`, `sync`) |
+| `--config` | `$BTICINO_CLI_CONFIG`, else `~/.config/bticino-cli/devices.yaml` (`list`, `light`, `blind`, `sync`) |
 
 ## Private files
 
-`.local/` and `config/devices.yaml` are ignored by git. Never commit a pairing file.
+`.local/` is ignored by git. Never commit a pairing file or your device mapping.
+
+## Release
+
+Pushing a `v*` tag runs the tests, builds macOS and Linux binaries for arm64 and amd64, and publishes a GitHub release:
+
+```sh
+git tag v0.1.0
+git push origin v0.1.0
+```
 
 ## Layout
 

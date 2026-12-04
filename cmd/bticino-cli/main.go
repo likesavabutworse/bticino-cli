@@ -17,7 +17,7 @@ import (
 const (
 	defaultPairingFile = ".local/hap-pairing.json"
 	defaultAlias       = "legrand-gateway"
-	defaultConfig      = "config/devices.yaml"
+	configEnv          = "BTICINO_CLI_CONFIG"
 )
 
 const usageText = `usage: bticino-cli <command>
@@ -32,14 +32,19 @@ const usageText = `usage: bticino-cli <command>
   pairings add --out FILE     create a pairing file for another client
   pairings remove --controller-id ID
   unpair                      remove this client's pairing from the gateway
+  version                     print the version
 
 flags:
   --pairing-file FILE         default ` + defaultPairingFile + `
   --alias NAME                default ` + defaultAlias + `
-  --config FILE               default ` + defaultConfig + ` (list, light, blind, sync)
+  --config FILE               device mapping, for list, light, blind and sync
+                              default $` + configEnv + `, else ~/.config/bticino-cli/devices.yaml
 `
 
 var errUsage = errors.New("invalid usage")
+
+// version is set by the release build.
+var version = "dev"
 
 func main() {
 	err := run(os.Args[1:], os.Stdin, os.Stdout)
@@ -97,6 +102,9 @@ func run(args []string, in io.Reader, out io.Writer) error {
 	switch name {
 	case "help", "-h", "--help":
 		return flag.ErrHelp
+	case "version", "--version":
+		_, err := fmt.Fprintln(out, version)
+		return err
 	}
 	handler, ok := handlers[name]
 	if !ok {
@@ -126,6 +134,17 @@ func (c *command) parse(args []string, want int) ([]string, error) {
 		return nil, fmt.Errorf("%w: %s takes %d argument(s), got %d", errUsage, c.flags.Name(), want, len(positional))
 	}
 	return positional, nil
+}
+
+// parseWithConfig is parse for the commands that also take --config.
+func (c *command) parseWithConfig(args []string, want int) ([]string, string, error) {
+	flagValue := c.flags.String("config", "", "")
+	positional, err := c.parse(args, want)
+	if err != nil {
+		return nil, "", err
+	}
+	path, err := resolveConfigPath(*flagValue)
+	return positional, path, err
 }
 
 func (c *command) connect() (*hapClient, PairingData, error) {
@@ -159,11 +178,11 @@ func (c *command) prompt(message string) (string, error) {
 }
 
 func runList(c *command, args []string) error {
-	configPath := c.flags.String("config", defaultConfig, "")
-	if _, err := c.parse(args, 0); err != nil {
+	_, configPath, err := c.parseWithConfig(args, 0)
+	if err != nil {
 		return err
 	}
-	config, err := loadConfig(*configPath)
+	config, err := loadConfig(configPath)
 	if err != nil && !errors.Is(err, os.ErrNotExist) {
 		return err
 	}
@@ -230,11 +249,11 @@ func describeState(d Device) string {
 }
 
 func runSync(c *command, args []string) error {
-	configPath := c.flags.String("config", defaultConfig, "")
-	if _, err := c.parse(args, 0); err != nil {
+	_, configPath, err := c.parseWithConfig(args, 0)
+	if err != nil {
 		return err
 	}
-	config, err := loadConfig(*configPath)
+	config, err := loadConfig(configPath)
 	if err != nil && !errors.Is(err, os.ErrNotExist) {
 		return err
 	}
@@ -247,14 +266,14 @@ func runSync(c *command, args []string) error {
 	}
 	result, err := config.merge(devices)
 	if err != nil {
-		return fmt.Errorf("%s: %w", *configPath, err)
+		return fmt.Errorf("%s: %w", configPath, err)
 	}
 	if len(result.added)+len(result.updated) > 0 {
-		if err := config.save(*configPath); err != nil {
+		if err := config.save(configPath); err != nil {
 			return err
 		}
 	}
-	fmt.Fprintf(c.out, "%s: %d added, %d updated\n", *configPath, len(result.added), len(result.updated))
+	fmt.Fprintf(c.out, "%s: %d added, %d updated\n", configPath, len(result.added), len(result.updated))
 	slices.Sort(result.missing)
 	for _, key := range result.missing {
 		fmt.Fprintf(c.out, "kept %s, which the gateway no longer reports\n", key)
@@ -285,8 +304,7 @@ func runBlind(c *command, args []string) error {
 }
 
 func runControl(c *command, args []string, kind string, parseValue func(string) (any, error)) error {
-	configPath := c.flags.String("config", defaultConfig, "")
-	positional, err := c.parse(args, 2)
+	positional, configPath, err := c.parseWithConfig(args, 2)
 	if err != nil {
 		return err
 	}
@@ -295,16 +313,16 @@ func runControl(c *command, args []string, kind string, parseValue func(string) 
 	if err != nil {
 		return err
 	}
-	config, err := loadConfig(*configPath)
+	config, err := loadConfig(configPath)
 	if errors.Is(err, os.ErrNotExist) {
-		return fmt.Errorf("%s does not exist; run sync first", *configPath)
+		return fmt.Errorf("%s does not exist; run sync first", configPath)
 	}
 	if err != nil {
 		return err
 	}
 	device, ok := config.find(key)
 	if !ok {
-		return fmt.Errorf("no device %q in %s", key, *configPath)
+		return fmt.Errorf("no device %q in %s", key, configPath)
 	}
 	if device.Kind != kind {
 		return fmt.Errorf("%q is a %s, not a %s", key, device.Kind, kind)

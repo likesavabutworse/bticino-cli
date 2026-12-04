@@ -266,3 +266,19 @@ func slug(s string) string {
 	})
 	return strings.Join(words, "_")
 }
+
+// resolveConfigPath picks the device mapping: the flag, then the environment,
+// then the per-user default.
+func resolveConfigPath(flagValue string) (string, error) {
+	if flagValue != "" {
+		return flagValue, nil
+	}
+	if path := os.Getenv(configEnv); path != "" {
+		return path, nil
+	}
+	home, err := os.UserHomeDir()
+	if err != nil {
+		return "", fmt.Errorf("locate config, set --config or %s: %w", configEnv, err)
+	}
+	return filepath.Join(home, ".config", "bticino-cli", "devices.yaml"), nil
+}

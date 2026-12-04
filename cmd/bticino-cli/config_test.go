@@ -106,3 +106,19 @@ func TestLoadConfigRejectsDuplicates(t *testing.T) {
 		t.Fatalf("got %v", err)
 	}
 }
+
+func TestResolveConfigPath(t *testing.T) {
+	t.Setenv("HOME", "/home/someone")
+	for _, tc := range []struct{ flag, env, want string }{
+		{"", "", "/home/someone/.config/bticino-cli/devices.yaml"},
+		{"", "env.yaml", "env.yaml"},
+		{"flag.yaml", "env.yaml", "flag.yaml"},
+		{"flag.yaml", "", "flag.yaml"},
+	} {
+		t.Setenv(configEnv, tc.env)
+		got, err := resolveConfigPath(tc.flag)
+		if err != nil || got != tc.want {
+			t.Errorf("flag %q env %q: got %q %v, want %q", tc.flag, tc.env, got, err, tc.want)
+		}
+	}
+}
