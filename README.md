@@ -1,158 +1,100 @@
-# BTicino Local
+# bticino-cli
 
-Local-control prototype for a BTicino/Legrand smart home gateway exposed through HomeKit/HAP.
-
-The end goal is a small macOS menu bar app for lights and blinds that talks directly to the gateway on the local LAN. The current Go code is a protocol lab and inventory/config tool, not the final app UI.
-
-## Current Findings
-
-Verified on the local gateway:
-
-- HAP is reachable locally on the gateway.
-- Legitimate HomeKit pairing works.
-- The saved pairing is admin-level.
-- Lights are exposed as writable HAP `On` characteristics.
-- Blinds are exposed as writable HAP `TargetPosition` percentage characteristics.
-- A local HAP write turned a light off, and the Android Home + Control app reflected the new state.
-- Native Go HAP pair-verify and encrypted `/pairings` requests work.
-- Native Go pairing management works: list pairings, add an admin test pairing, authenticate with it, and remove it.
-
-The local HAP metadata exposes generic names such as `Switch 8` and `Rolling shutter switch 3`. It does not expose the Android app's room/friendly-name organization, so the project uses an editable local mapping file.
-
-## Private Files
-
-Do not commit:
-
-- `.local/hap-pairing.json`
-- `.local/`
-- `config/devices.yaml`
-
-`.local/hap-pairing.json` is load-bearing. Keep an external backup.
-
-`config/devices.yaml` is private household metadata. It is ignored by git.
+Command-line control of the lights and blinds behind a BTicino/Legrand smart home gateway, over the local network, using HomeKit Accessory Protocol (HAP).
 
 ## Build
 
 ```sh
-go build ./cmd/bticino-local
+go build ./cmd/bticino-cli
+go test ./...
 ```
 
-## Inventory
+Run it from the project directory: the default file paths are relative.
 
-Dump accessories from your own terminal when needed:
+## Setup
+
+### Pair
+
+If you already have a pairing file, put it at `.local/hap-pairing.json` and skip this step.
+
+First-time pairing works only while the gateway has no pairing at all. You need its HomeKit setup code, IP address and HAP port. On macOS the address and port can be found with:
 
 ```sh
-.local/venv/bin/aiohomekitctl \
-  -f .local/hap-pairing.json \
-  accessories \
-  -a legrand-gateway \
-  -o json > .local/accessories.json
+dns-sd -B _hap._tcp                      # list instance names, then Ctrl-C
+dns-sd -L "INSTANCE NAME" _hap._tcp      # shows host name and port
+dns-sd -G v4 HOSTNAME                    # shows the IP address
 ```
-
-List controllable devices:
 
 ```sh
-go run ./cmd/bticino-local list --input .local/accessories.json
+./bticino-cli pair --host IP --port PORT
 ```
 
-Generate the editable local mapping:
+The setup code is prompted for. **Back up the pairing file.** If every admin pairing file is lost, the gateway's HomeKit pairing has to be reset before it can be paired again.
+
+The address and port are stored in the pairing file (`AccessoryIP`, `AccessoryPort`). Edit them if they change; a DHCP reservation keeps the address stable.
+
+### Name your devices
 
 ```sh
-go run ./cmd/bticino-local import \
-  --input .local/accessories.json \
-  --output config/devices.yaml
+./bticino-cli sync
 ```
 
-Mapping shape:
+This writes `config/devices.yaml`. The gateway only reports generic names such as `Switch 8`, so edit `key`, `room` and `name` to taste:
 
 ```yaml
 devices:
-  - key: "switch_8"
-    hap_id: "14.10"
+  - key: "kitchen"
     kind: "light"
     aid: 14
     iid: 10
-    room: "Unassigned"
-    name: "Switch 8"
+    room: "Kitchen"
+    name: "Table lamp"
 ```
 
-`key`, `room`, and `name` are editable. Keep `hap_id`, `aid`, and `iid` stable unless the gateway accessory database changes.
+Leave `aid`, `iid` and `kind` as written. Running `sync` again adds new devices and keeps your edits and comments. It never deletes entries.
 
-## Pairing Management
-
-These commands are native Go HAP operations; they do not shell out to `aiohomekitctl`.
-
-Read-only list:
+## Use
 
 ```sh
-go run ./cmd/bticino-local pairings list \
-  --pairing-file .local/hap-pairing.json \
-  --alias legrand-gateway
+./bticino-cli list
+./bticino-cli light kitchen on
+./bticino-cli light kitchen off
+./bticino-cli blind living_room 50     # 0 closed, 100 open
 ```
 
-Add an admin test pairing:
+## Pairing management
 
 ```sh
-go run ./cmd/bticino-local pairings add \
-  --pairing-file .local/hap-pairing.json \
-  --admin-alias legrand-gateway \
-  --out .local/hap-pairing-test.json \
-  --alias legrand-gateway-test \
-  --permission admin
+./bticino-cli pairings list
+./bticino-cli pairings add --out .local/laptop.pairing.json
+./bticino-cli pairings remove --controller-id ID
+./bticino-cli unpair
 ```
 
-Remove only a non-primary/test pairing:
+`pairings add` creates a credential for another client using your admin pairing; no setup code is needed. `--permission user` creates one that cannot manage pairings.
 
-```sh
-go run ./cmd/bticino-local pairings remove \
-  --pairing-file .local/hap-pairing.json \
-  --alias legrand-gateway \
-  --controller-id TEST_PAIRING_ID
-```
+`unpair` removes the pairing in use and asks for confirmation. Removing the last admin pairing makes the gateway drop all pairings.
 
-The remove command refuses to remove the currently loaded pairing.
+## Flags
 
-## Fixture Example
+| Flag | Default |
+|---|---|
+| `--pairing-file` | `.local/hap-pairing.json` |
+| `--alias` | `legrand-gateway` |
+| `--config` | `config/devices.yaml` (`list`, `light`, `blind`, `sync`) |
 
-```sh
-go run ./cmd/bticino-local list --input examples/fixtures/accessories-sample.json
-```
+## Private files
 
-Expected output:
+`.local/` and `config/devices.yaml` are ignored by git. Never commit a pairing file.
 
-```text
-rolling_shutter_switch_3 24.10 blind   Rolling shutter switch 3     current=44% target=44% source="Rolling shutter switch 3"
-switch_8                 14.10 light   Switch 8                     on=true source="Switch 8"
-```
+## Layout
 
-## Status
-
-The protocol risk is mostly retired. We know local control is viable, and the Go prototype has enough native HAP machinery to guide the Swift implementation.
-
-Current source files:
-
-- `cmd/bticino-local/main.go`: CLI, inventory import/list, pairing command wiring.
-- `cmd/bticino-local/hap.go`: native HAP pair-verify, encrypted frames, and pair-management operations.
-- `examples/fixtures/accessories-sample.json`: sanitized accessory dump fixture.
-
-Last verified:
-
-```sh
-env GOCACHE=/private/tmp/bticino-local-control-gocache go test ./...
-env GOCACHE=/private/tmp/bticino-local-control-gocache go build -o /private/tmp/bticino-local ./cmd/bticino-local
-```
-
-## Next Steps
-
-1. Start the Swift/macOS menu bar app.
-2. Port the proven HAP pieces from Go to Swift using CryptoKit:
-   - X25519 pair-verify
-   - Ed25519 signature verification/signing
-   - HKDF-SHA512
-   - ChaCha20-Poly1305 encrypted HAP frames
-3. Load the existing `.local/hap-pairing.json` format for development.
-4. Load `config/devices.yaml` or migrate it to a simpler app-owned JSON config.
-5. Implement read/write characteristics for:
-   - light `On`
-   - blind `TargetPosition`
-6. Build the first menu bar UI around rooms, display names, on/off lights, and blind position controls.
+| File in `cmd/bticino-cli` | Contents |
+|---|---|
+| `main.go` | Commands |
+| `session.go` | Connection, pair-verify, encrypted frames |
+| `pairsetup.go`, `srp.go` | First-time pairing |
+| `pairings.go` | Pairing files and pairing management |
+| `accessories.go` | Device discovery and control |
+| `config.go` | YAML device mapping |
+| `tlv.go` | HAP TLV encoding |

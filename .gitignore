@@ -1,6 +1,11 @@
+# Pairing files are gateway credentials.
 .local/
 *.pairing.json
 *.pairing
 pairing.json
-hap-pairing.json
+hap-pairing*.json
+
+# Private household metadata.
 config/devices.yaml
+
+/bticino-cli
