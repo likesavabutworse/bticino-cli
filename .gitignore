@@ -1,0 +1,6 @@
+.local/
+*.pairing.json
+*.pairing
+pairing.json
+hap-pairing.json
+config/devices.yaml
