@@ -15,9 +15,9 @@ import (
 )
 
 const (
-	defaultPairingFile = ".local/hap-pairing.json"
-	defaultAlias       = "legrand-gateway"
-	configEnv          = "BTICINO_CLI_CONFIG"
+	pairingEnv   = "BTICINO_CLI_PAIRING_FILE"
+	defaultAlias = "legrand-gateway"
+	configEnv    = "BTICINO_CLI_CONFIG"
 )
 
 const usageText = `usage: bticino-cli <command>
@@ -35,7 +35,8 @@ const usageText = `usage: bticino-cli <command>
   version                     print the version
 
 flags:
-  --pairing-file FILE         default ` + defaultPairingFile + `
+  --pairing-file FILE         gateway credential
+                              default $` + pairingEnv + `, else ~/.config/bticino-cli/pairing.json
   --alias NAME                default ` + defaultAlias + `
   --config FILE               device mapping, for list, light, blind and sync
                               default $` + configEnv + `, else ~/.config/bticino-cli/devices.yaml
@@ -83,7 +84,7 @@ func run(args []string, in io.Reader, out io.Writer) error {
 	fs.SetOutput(io.Discard)
 	cmd := &command{
 		flags:       fs,
-		pairingFile: fs.String("pairing-file", defaultPairingFile, ""),
+		pairingFile: fs.String("pairing-file", "", ""),
 		alias:       fs.String("alias", defaultAlias, ""),
 		in:          in,
 		out:         out,
@@ -133,6 +134,11 @@ func (c *command) parse(args []string, want int) ([]string, error) {
 	if len(positional) != want {
 		return nil, fmt.Errorf("%w: %s takes %d argument(s), got %d", errUsage, c.flags.Name(), want, len(positional))
 	}
+	path, err := resolvePairingPath(*c.pairingFile)
+	if err != nil {
+		return nil, err
+	}
+	*c.pairingFile = path
 	return positional, nil
 }
 

@@ -21,13 +21,13 @@ go build ./cmd/bticino-cli
 go test ./...
 ```
 
-The examples below run `./bticino-cli`. The default pairing file path, `.local/hap-pairing.json`, is relative to the current directory; use `--pairing-file` from elsewhere.
+The examples below run `./bticino-cli`.
 
 ## Setup
 
 ### Pair
 
-If you already have a pairing file, put it at `.local/hap-pairing.json` and skip this step.
+If you already have a pairing file, put it at `~/.config/bticino-cli/pairing.json` and skip this step.
 
 First-time pairing works only while the gateway has no pairing at all. You need its HomeKit setup code, IP address and HAP port. On macOS the address and port can be found with:
 
@@ -78,7 +78,7 @@ Leave `aid`, `iid` and `kind` as written. Running `sync` again adds new devices 
 
 ```sh
 ./bticino-cli pairings list
-./bticino-cli pairings add --out .local/laptop.pairing.json
+./bticino-cli pairings add --out laptop.pairing.json
 ./bticino-cli pairings remove --controller-id ID
 ./bticino-cli unpair
 ```
@@ -91,13 +91,13 @@ Leave `aid`, `iid` and `kind` as written. Running `sync` again adds new devices 
 
 | Flag | Default |
 |---|---|
-| `--pairing-file` | `.local/hap-pairing.json` |
+| `--pairing-file` | `$BTICINO_CLI_PAIRING_FILE`, else `~/.config/bticino-cli/pairing.json` |
 | `--alias` | `legrand-gateway` |
 | `--config` | `$BTICINO_CLI_CONFIG`, else `~/.config/bticino-cli/devices.yaml` (`list`, `light`, `blind`, `sync`) |
 
 ## Private files
 
-`.local/` is ignored by git. Never commit a pairing file or your device mapping.
+Never commit a pairing file or your device mapping. Both live in `~/.config/bticino-cli/` by default.
 
 ## Release
 

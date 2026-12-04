@@ -270,15 +270,24 @@ func slug(s string) string {
 // resolveConfigPath picks the device mapping: the flag, then the environment,
 // then the per-user default.
 func resolveConfigPath(flagValue string) (string, error) {
+	return resolveUserPath(flagValue, configEnv, "devices.yaml")
+}
+
+// resolvePairingPath picks the pairing file in the same order.
+func resolvePairingPath(flagValue string) (string, error) {
+	return resolveUserPath(flagValue, pairingEnv, "pairing.json")
+}
+
+func resolveUserPath(flagValue, env, filename string) (string, error) {
 	if flagValue != "" {
 		return flagValue, nil
 	}
-	if path := os.Getenv(configEnv); path != "" {
+	if path := os.Getenv(env); path != "" {
 		return path, nil
 	}
 	home, err := os.UserHomeDir()
 	if err != nil {
-		return "", fmt.Errorf("locate config, set --config or %s: %w", configEnv, err)
+		return "", fmt.Errorf("locate %s, set %s or the matching flag: %w", filename, env, err)
 	}
-	return filepath.Join(home, ".config", "bticino-cli", "devices.yaml"), nil
+	return filepath.Join(home, ".config", "bticino-cli", filename), nil
 }

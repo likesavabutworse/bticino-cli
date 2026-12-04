@@ -122,3 +122,18 @@ func TestResolveConfigPath(t *testing.T) {
 		}
 	}
 }
+
+func TestResolvePairingPath(t *testing.T) {
+	t.Setenv("HOME", "/home/someone")
+	for _, tc := range []struct{ flag, env, want string }{
+		{"", "", "/home/someone/.config/bticino-cli/pairing.json"},
+		{"", "env.json", "env.json"},
+		{"flag.json", "env.json", "flag.json"},
+	} {
+		t.Setenv(pairingEnv, tc.env)
+		got, err := resolvePairingPath(tc.flag)
+		if err != nil || got != tc.want {
+			t.Errorf("flag %q env %q: got %q %v, want %q", tc.flag, tc.env, got, err, tc.want)
+		}
+	}
+}

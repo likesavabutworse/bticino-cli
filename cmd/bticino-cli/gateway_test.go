@@ -304,20 +304,25 @@ func TestEndToEnd(t *testing.T) {
 	// Keep the test away from the real user config.
 	t.Setenv("HOME", t.TempDir())
 	t.Setenv(configEnv, "")
+	t.Setenv(pairingEnv, "")
+	pairingPath, err := resolvePairingPath("")
+	if err != nil {
+		t.Fatal(err)
+	}
 
 	if _, err := runCLI(t, "999-99-999\n", "pair", "--host", host, "--port", port); err == nil {
 		t.Fatal("pairing with a wrong setup code succeeded")
 	}
-	if _, err := os.Stat(defaultPairingFile); !os.IsNotExist(err) {
+	if _, err := os.Stat(pairingPath); !os.IsNotExist(err) {
 		t.Fatalf("failed pairing left a file behind: %v", err)
 	}
 
 	mustRun(t, "11122333\n", "pair", "--host", host, "--port", port)
-	info, err := os.Stat(defaultPairingFile)
+	info, err := os.Stat(pairingPath)
 	if err != nil || info.Mode().Perm() != 0o600 {
 		t.Fatalf("pairing file mode: %v %v", info, err)
 	}
-	pairing, err := loadPairingFile(defaultPairingFile, defaultAlias)
+	pairing, err := loadPairingFile(pairingPath, defaultAlias)
 	if err != nil {
 		t.Fatal(err)
 	}
